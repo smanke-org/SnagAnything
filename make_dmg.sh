@@ -55,10 +55,17 @@ ln -s /Applications "${STAGING}/Applications"
 
 # The window layout — 600x400, 128px icons, app on the left and Applications on the
 # right — ships as a captured .DS_Store rather than by driving Finder at release time.
-# Finder scripting is too unreliable to sit in a release path (on macOS 27 it silently
-# ignores a background picture set that way), and a fixture makes every build identical.
-# Recapture with Tools/capture_dmg_layout.sh if the window should change.
+# Finder scripting is too unreliable to sit in a release path, and a fixture makes every
+# build identical. Recapture with Tools/capture_dmg_layout.sh if the window should change.
+#
+# The background picture (Tools/make_dmg_background.swift) only shows on an HFS+ volume —
+# Finder ignores it on APFS — and the fixture finds it at /.background/background.tiff on
+# a volume named ${APP_NAME}, so keep -fs HFS+, the volume name and that path together.
 [ -f "Resources/dmg/DS_Store" ] && cp "Resources/dmg/DS_Store" "${STAGING}/.DS_Store"
+if [ -f "Resources/dmg/background.tiff" ]; then
+  mkdir "${STAGING}/.background"
+  cp "Resources/dmg/background.tiff" "${STAGING}/.background/background.tiff"
+fi
 
 echo "Creating ${DMG_PATH}..."
 rm -f "${DMG_PATH}"

@@ -1,17 +1,29 @@
 #!/bin/bash
 # Captures a Finder window layout for a DMG as a .DS_Store fixture.
-# Usage: capture_layout.sh <app path> <volume name> <output .DS_Store>
+# Usage: capture_dmg_layout.sh <app path> <volume name> <output .DS_Store> [background .tiff]
+#
+# The volume is HFS+ on purpose: Finder only keeps a background picture on HFS+ (on APFS it
+# accepts the setting and never shows it). The .DS_Store points at
+# /.background/background.tiff, so make_dmg.sh must ship the picture at that path, on an
+# HFS+ volume with the same name.
 set -euo pipefail
-APP="$1"; VOL="$2"; OUT="$3"
+APP="$1"; VOL="$2"; OUT="$3"; BG="${4:-}"
 NAME="$(basename "$APP")"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-diskutil image create blank --size 200m --format UDRW --volumeName "$VOL" --fs APFS "$WORK/rw.dmg" >/dev/null
-diskutil image attach "$WORK/rw.dmg" --mountOptions nobrowse >/dev/null
+mkdir "$WORK/stage"
+ditto "$APP" "$WORK/stage/$NAME"
+ln -s /Applications "$WORK/stage/Applications"
+if [ -n "$BG" ]; then
+  mkdir "$WORK/stage/.background"
+  cp "$BG" "$WORK/stage/.background/background.tiff"
+fi
+hdiutil create -quiet -srcfolder "$WORK/stage" -volname "$VOL" -fs HFS+ -format UDRW -size 200m "$WORK/rw.dmg"
+hdiutil attach -quiet -noautoopen "$WORK/rw.dmg"
 sleep 2
-ditto "$APP" "/Volumes/$VOL/$NAME"
-ln -s /Applications "/Volumes/$VOL/Applications"
+BGLINE=""
+[ -n "$BG" ] && BGLINE='set background picture of opts to file ".background:background.tiff"'
 
 osascript >/dev/null <<EOF
 tell application "Finder"
@@ -24,6 +36,7 @@ tell application "Finder"
     set arrangement of opts to not arranged
     set icon size of opts to 128
     set text size of opts to 13
+    $BGLINE
     set position of item "$NAME" of container window to {150, 185}
     set position of item "Applications" of container window to {450, 185}
     set the bounds of container window to {120, 120, 720, 548}
