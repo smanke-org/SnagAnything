@@ -232,6 +232,7 @@ enum Help {
 
         HelpTopic(id: "activity", title: "Activity", symbol: "chart.bar.xaxis", blocks: [
             .text("Settings › Activity shows how many captures you've made, by kind (area, window, full screen, scrolling, steps and video), in a graph that starts at a week and widens to 30, 90 and 180 days, then a year, as you use SnagAnything. Hover over a bar to see its count."),
+            .text("Below the graph, Day by Day shows a square for every day, darker on busier days, with your best day, captures per active day, longest streak and active days. Captures Add Up draws the running total, and Your Weekly Rhythm shows the average for each weekday, quiet days included. Hover over any of them for the numbers."),
             .text("Below the graph: how many videos you recorded and for how long, the apps and websites you captured most, and how many marks you added and how often you copied, saved, exported, dragged out and shared captures. Imported pictures, such as those brought over from Snagit or collected from macOS screenshots, are counted apart, so an import doesn't swamp the graph."),
             .text("With sync on, This Mac and All Macs switch between this Mac's numbers and every Mac's added together, and All Macs lists each Mac's captures. Only the numbers are kept and shared, encrypted like your settings, never what you captured. The first time, Activity starts from the captures this Mac already took."),
         ]),

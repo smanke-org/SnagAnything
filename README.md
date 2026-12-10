@@ -48,7 +48,7 @@ SnagAnything also:
   addresses and tags, and their markup editable where SnagAnything has the same tool. Videos can come too.
 - **Collects captures from other tools**: turn on macOS screenshots or Snagit captures, and new ones come into
   the library as you take them, so it has everything whatever you capture with. The original files stay put.
-- **Shows your activity**: Settings › Activity graphs your captures by kind, with recording time, the apps and
+- **Shows your activity**: Settings › Activity graphs your captures by kind, with a day-by-day heatmap, a running total, your weekly rhythm, recording time, the apps and
   websites you capture most, and how often you mark up and share, on this Mac or added up across all your Macs.
 - **Keeps the library private**: encrypted on your Mac, optionally locked behind Touch ID, and synced between
   your Macs end-to-end encrypted through iCloud, or through a Dropbox, OneDrive or Google Drive folder. Settings

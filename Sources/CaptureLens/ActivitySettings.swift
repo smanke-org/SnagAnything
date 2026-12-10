@@ -73,6 +73,29 @@ struct ActivitySettings: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
 
+            let days = ActivityDays(counts: log.counts(kinds: Set(Self.kinds)),
+                                    firstDay: log.firstDay.flatMap { ActivityLog.date(for: $0) },
+                                    range: range, today: now)
+            Section("Day by day in the \(range.title)") {
+                ActivityHeatmap(data: days)
+                    .padding(.vertical, 4)
+            }
+
+            Section("Captures add up") {
+                ActivityCumulative(data: days)
+                    .padding(.vertical, 4)
+            }
+
+            Section {
+                ActivityWeekdays(data: days)
+                    .padding(.vertical, 4)
+            } header: {
+                Text("Your weekly rhythm")
+            } footer: {
+                Text("The average number of captures on each weekday in the \(range.title), counting quiet days.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
             Section("Recordings in the \(range.title)") {
                 LabeledContent("Videos recorded", value: (totals[ActivityKey.video] ?? 0).formatted())
                 LabeledContent("Time recorded", value: Self.duration(totals[ActivityKey.recordingSeconds] ?? 0))
