@@ -197,7 +197,7 @@ struct ActivityHeatmap: View {
         return VStack(alignment: .leading, spacing: Self.gap) {
             ForEach(0..<7, id: \.self) { row in
                 let weekday = (cal.firstWeekday - 1 + row) % 7
-                Text(row % 2 == 0 ? names[weekday] : "")
+                Text(row % 2 == 1 ? names[weekday] : "")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(width: Self.labelWidth - Self.gap, height: cell, alignment: .leading)
