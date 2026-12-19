@@ -33,6 +33,14 @@ final class ActivityStore {
         log.trim()
         save()
         ActivitySync.shared.localDidChange()
+        HabitPublisher.shared.countsDidChange()
+    }
+
+    /// Captures per day ("yyyy-MM-dd" → count) for HabitLens: the same kinds as the
+    /// Activity graph, this Mac only.
+    func capturesPerDay() -> [String: Int] {
+        let kinds = Set(ActivityKey.captureKinds)
+        return log.days.mapValues { $0.filter { kinds.contains($0.key) }.values.reduce(0, +) }
     }
 
     #if DEBUG

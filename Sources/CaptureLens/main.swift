@@ -73,6 +73,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         return .terminateNow
     }
 
+    /// Captures per day for the HabitLens widget on iPhone; inert until the build carries the
+    /// HabitLens CloudKit container.
+    private func startHabitLens() {
+        HabitPublisher.defaults = AppDefaults.store
+        HabitPublisher.shared.start(app: "snagAnything") { ActivityStore.shared.capturesPerDay() }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Updated from CaptureLens: becomes SnagAnything.app and reopens from there first.
         if AppRename.renameIfNeeded() { return }
@@ -109,8 +116,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             AppDefaults.store.set(false, forKey: "library.encrypt")
             _ = LibraryStore.shared
             AgentSocket.listen { AgentRouter.handle($0) }
+            // HabitLens publishing in a test copy, only when asked (HABITLENS_DEBUG_PUBLISH=1).
+            if ProcessInfo.processInfo.environment["HABITLENS_DEBUG_PUBLISH"] == "1" { startHabitLens() }
             return
         }
+        startHabitLens()
         // A test run shares the installed app's settings, so it checks Help and stops
         // before sync or anything else starts.
         if let snapshot = ProcessInfo.processInfo.environment["CAPTURELENS_DEBUG_HELP_TEST"] {
