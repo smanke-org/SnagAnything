@@ -18,7 +18,7 @@ final class QuickPalette: NSObject, NSWindowDelegate {
 
         var id: Int { rawValue }
 
-        static let photo: [Tool] = [.captureArea, .captureWindow, .captureText, .captureScreen, .library]
+        static let photo: [Tool] = [.captureArea, .captureWindow, .captureText, .captureScreen, .recordSettings, .library]
         static let video: [Tool] = [.recordArea, .recordWindow, .recordScreen, .recordSettings, .library]
 
         var title: String {
@@ -259,7 +259,7 @@ final class QuickPalette: NSObject, NSWindowDelegate {
         panel.setFrame(CGRect(origin: origin, size: size), display: true)
     }
 
-    /// Four tools or five: keep the edge nearest the pointer where it was.
+    /// Six tools or five: keep the edge nearest the pointer where it was.
     private func resize() {
         guard let panel, let host = panel.contentView else { return }
         DispatchQueue.main.async {

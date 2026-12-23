@@ -119,7 +119,7 @@ enum Help {
             .text("The quick palette is a small row of capture tools that opens right beside the pointer. Open it with ⌃⌥⌘-right-click anywhere, its shortcut (set in Settings › Capture; now {hotkey:palette}), or Show Quick Palette in the menu bar menu. Allow SnagAnything in Privacy & Security › Accessibility so the right-click doesn't also open the app's own menu."),
             .keys([
                 ("⌃⌥⌘-right-click", "Open it; or hold the button, point at a tool and let go"),
-                ("1–5", "Capture Area, Capture Window, Capture Text, Capture Full Screen, Open Library"),
+                ("1–6", "Capture Area, Capture Window, Capture Text, Capture Full Screen, Record…, Open Library"),
                 ("Hold ⌥", "Switch to Record Area, Record Window, Record Screen, Record… and Open Library"),
                 ("Record…", "Opens the Record window first: choose sound, camera and the rest, click Record, then click a window, drag an area or press Return for the screen"),
                 ("← → and Return", "Pick a tool from the keyboard"),
