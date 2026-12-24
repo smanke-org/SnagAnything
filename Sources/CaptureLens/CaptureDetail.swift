@@ -1253,6 +1253,7 @@ final class EditorWindow: NSObject, NSWindowDelegate {
         let selected = LibraryWindow.shared.state.selectedItems
         window?.title = selected.count == 1 ? selected[0].name : "SnagAnything Editor"
         isOpen = true
+        AppPresence.willShowWindow()
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
         // Fit the picture to the bigger room once it's laid out.

@@ -81,6 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        AppPresence.followWindows()
         // Updated from CaptureLens: becomes SnagAnything.app and reopens from there first.
         if AppRename.renameIfNeeded() { return }
         AppAppearance.start()
