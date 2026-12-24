@@ -382,6 +382,8 @@ struct CaptureCanvas: NSViewRepresentable {
         }
     }
 
+    static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) { coordinator.letGo() }
+
     @MainActor
     final class Coordinator {
         var lastFit = 0
@@ -435,6 +437,20 @@ struct CaptureCanvas: NSViewRepresentable {
                       !Task.isCancelled, self.itemID == item.id else { return }
                 self.overlay.analysis = analysis
             }
+        }
+
+        /// The picture left the screen. macOS never frees a Live Text overlay once made, so it
+        /// must not keep the picture (tens of MB each) alive with it.
+        func letGo() {
+            analysisTask?.cancel()
+            // Text still being typed on the picture is kept.
+            annotationLayer.endTextEditing()
+            itemID = nil
+            overlay.analysis = nil
+            overlay.trackingImageView = nil
+            overlay.removeFromSuperview()
+            imageView.image = nil
+            annotationLayer.baseImage = nil
         }
 
         func update(_ item: CaptureItem) {

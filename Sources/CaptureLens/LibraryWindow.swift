@@ -12,10 +12,13 @@ final class LibraryWindow: NSObject, NSWindowDelegate {
 
     let state = LibraryState()
     private(set) var window: NSWindow?
+    private var escapeMonitor: Any?
+    private var releasing: Task<Void, Never>?
 
     var isKey: Bool { window?.isKeyWindow == true }
 
     func show(select id: UUID? = nil) {
+        releasing?.cancel()
         if window == nil {
             let hosting = NSHostingController(rootView: LibraryView(state: state))
             hosting.sizingOptions = []
@@ -52,7 +55,7 @@ final class LibraryWindow: NSObject, NSWindowDelegate {
     /// Esc leaves a full-width picture once nothing else wants it: the dial closes first, a
     /// selected mark is let go and a tool goes back to Select, and typing keeps it.
     private func watchEscape() {
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, event.keyCode == 53, let window = self.window, event.window === window,
                   self.state.picturesFirst, DialPresenter.shared.request == nil,
                   !(window.firstResponder is NSText), !(window.firstResponder is NSTextField) else { return event }
@@ -65,7 +68,55 @@ final class LibraryWindow: NSObject, NSWindowDelegate {
 
     func windowDidBecomeKey(_ notification: Notification) { LibraryLock.shared.touch() }
     func windowDidResignKey(_ notification: Notification) { LibraryLock.shared.touch() }
-    func windowWillClose(_ notification: Notification) { LibraryLock.shared.libraryClosed() }
+    func windowWillClose(_ notification: Notification) {
+        // Text still being typed on a picture or in the details is kept.
+        window?.makeFirstResponder(nil)
+        LibraryLock.shared.libraryClosed()
+        releaseSoon()
+    }
+
+    /// Out of the way of a capture.
+    func stepAside() {
+        window?.orderOut(nil)
+        releaseSoon()
+    }
+
+    /// The app runs all day but the library is open for minutes, so its views and pictures go
+    /// once it has been out of sight for a moment (a quick reopen finds it as it was). What was
+    /// selected and filtered lives in `state` and stays.
+    private func releaseSoon() {
+        releasing?.cancel()
+        releasing = Task { [weak self] in
+            // Hidden with a sheet up, it's still in use: look again later.
+            repeat {
+                try? await Task.sleep(for: .seconds(10))
+                guard !Task.isCancelled, let self, let window = self.window,
+                      !window.isVisible, !window.isMiniaturized else { return }
+            } while self?.window?.attachedSheet != nil
+            self?.release()
+        }
+    }
+
+    private func release() {
+        guard let window else { return }
+        if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
+        escapeMonitor = nil
+        window.makeFirstResponder(nil)
+        window.delegate = nil
+        // The next window takes the saved frame over.
+        window.setFrameAutosaveName("")
+        window.toolbar = nil
+        window.contentViewController = nil
+        window.close()
+        self.window = nil
+        state.dropResults()
+        LibraryStore.shared.dropPictures()
+        // Views let go over the next moments; then the freed memory goes back to the system.
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            malloc_zone_pressure_relief(nil, 0)
+        }
+    }
 }
 
 /// What the library shows: the sidebar choice, the filters, the selection.
@@ -278,6 +329,9 @@ final class LibraryState {
         let minute: Int
     }
     @ObservationIgnored private var resultsCache: (key: ResultsKey, items: [CaptureItem])?
+
+    /// The list is made again when next needed.
+    func dropResults() { resultsCache = nil }
 
     var selectedItems: [CaptureItem] {
         LibraryStore.shared.items.filter { selection.contains($0.id) }
@@ -646,12 +700,12 @@ struct LibraryToolbar: ToolbarContent {
 @MainActor
 enum CaptureActions {
     static func run(_ preset: CapturePreset) {
-        LibraryWindow.shared.window?.orderOut(nil)
+        LibraryWindow.shared.stepAside()
         CaptureEngine.shared.run(preset)
     }
 
     static func captureText() {
-        LibraryWindow.shared.window?.orderOut(nil)
+        LibraryWindow.shared.stepAside()
         CaptureEngine.shared.captureText()
     }
 
@@ -723,7 +777,7 @@ private struct CaptureMenuButton: View {
                 Label("Capture Text" + CaptureActions.keys(prefs.captureTextHotKey), systemImage: "text.viewfinder")
             }
             Button("Capture Same Area Again" + CaptureActions.keys(prefs.captureAgainHotKey)) {
-                LibraryWindow.shared.window?.orderOut(nil)
+                LibraryWindow.shared.stepAside()
                 CaptureEngine.shared.captureAgain()
             }
             .disabled(CaptureEngine.shared.lastRegion == nil)
@@ -1645,11 +1699,16 @@ private struct FilmstripCell: View {
     @State private var store = LibraryStore.shared
     @Environment(\.appearsActive) private var active
 
+    /// A lazy stack keeps every cell it has shown; scrolled away, a cell lets its picture go
+    /// but keeps its shape, so the strip doesn't shift.
+    @State private var onScreen = true
+    @State private var lastAspect: Double?
+
     private static let pictureHeight: CGFloat = 64
 
     var body: some View {
-        let image = store.thumbnail(item)
-        let aspect = image.map { $0.size.width / max($0.size.height, 1) } ?? 1.5
+        let image = onScreen ? store.thumbnail(item) : nil
+        let aspect = image.map { $0.size.width / max($0.size.height, 1) } ?? lastAspect ?? 1.5
         // Very wide or tall pictures keep a sensible shape.
         let width = (Self.pictureHeight * min(max(aspect, 0.6), 3)).rounded()
         ZStack {
@@ -1678,6 +1737,8 @@ private struct FilmstripCell: View {
         .help(item.name)
         .accessibilityLabel(item.name)
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .onAppear { onScreen = true }
+        .onDisappear { lastAspect = aspect; onScreen = false }
     }
 }
 
@@ -1687,6 +1748,8 @@ struct CaptureCell: View {
     let selected: Bool
     let analyzing: Bool
     @State private var store = LibraryStore.shared
+    /// A lazy grid keeps every cell it has shown; scrolled away, a cell lets its picture go.
+    @State private var onScreen = true
     @Environment(\.appearsActive) private var active
 
     var body: some View {
@@ -1696,7 +1759,7 @@ struct CaptureCell: View {
             ZStack(alignment: .bottom) {
                 // Selected, a gray backing like Finder's, so nothing covers the picture itself.
                 RoundedRectangle(cornerRadius: Radius.control).fill(selected ? Color.secondary.opacity(0.22) : .clear)
-                if let image = store.thumbnail(item) {
+                if let image = onScreen ? store.thumbnail(item) : nil {
                     Image(nsImage: image)
                         .resizable()
                         .aspectRatio(contentMode: .fit)
@@ -1708,6 +1771,8 @@ struct CaptureCell: View {
                 }
             }
             .frame(width: size, height: size * 0.68)
+            .onAppear { onScreen = true }
+            .onDisappear { onScreen = false }
             .overlay {
                 if item.kind == .video {
                     Image(systemName: "play.circle.fill")
