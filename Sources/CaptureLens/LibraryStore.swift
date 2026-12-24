@@ -43,7 +43,13 @@ final class LibraryStore {
     /// Bumped when a thumbnail is redrawn, so the grid shows the new one.
     private(set) var thumbnailRevision = 0
 
-    @ObservationIgnored private var thumbnailCache: [UUID: NSImage] = [:]
+    /// Pictures lately shown in the grid; the oldest go as it fills, since a drawn thumbnail
+    /// takes far more room than its file.
+    @ObservationIgnored private let thumbnailCache: NSCache<NSUUID, NSImage> = {
+        let cache = NSCache<NSUUID, NSImage>()
+        cache.totalCostLimit = 64 * 1_048_576
+        return cache
+    }()
     /// Subjects found for background removal, kept since finding one takes a moment.
     @ObservationIgnored private var subjectMasks: [UUID: CGImage] = [:]
     @ObservationIgnored private(set) var db: LibraryDatabase?
@@ -239,7 +245,7 @@ final class LibraryStore {
             NSLog("SnagAnything: couldn't delete from the library: \(error.localizedDescription)")
             return
         }
-        for id in ids { thumbnailCache[id] = nil }
+        for id in ids { thumbnailCache.removeObject(forKey: id as NSUUID); subjectMasks[id] = nil }
         items.removeAll { ids.contains($0.id) }
         VideoStore.shared.remove(ids)
         LibrarySync.shared.localDidChange(ids)
@@ -284,7 +290,7 @@ final class LibraryStore {
         for (item, image) in incoming {
             let before = byID[item.id]
             byID[item.id] = item
-            if image != nil { thumbnailCache[item.id] = nil }
+            if image != nil { thumbnailCache.removeObject(forKey: item.id as NSUUID) }
             // Thumbnails show the annotations: draw them again when those changed elsewhere.
             if Flattener.needsDrawing(item) || before.map(Flattener.needsDrawing) == true,
                before?.annotations != item.annotations || before?.cursor != item.cursor || before?.edits != item.edits || image != nil {
@@ -307,7 +313,7 @@ final class LibraryStore {
             NSLog("SnagAnything: couldn't apply synced deletions: \(error.localizedDescription)")
             return
         }
-        for id in ids { thumbnailCache[id] = nil }
+        for id in ids { thumbnailCache.removeObject(forKey: id as NSUUID); subjectMasks[id] = nil }
         items.removeAll { ids.contains($0.id) }
         VideoStore.shared.remove(ids)
     }
@@ -316,7 +322,7 @@ final class LibraryStore {
     private func refreshThumbnail(_ item: CaptureItem) {
         guard let db, let image = Flattener.image(item), let png = image.thumbnail().pngData else { return }
         try? db.setThumbnail(item.id, png)
-        thumbnailCache[item.id] = nil
+        thumbnailCache.removeObject(forKey: item.id as NSUUID)
         thumbnailRevision += 1
     }
 
@@ -326,10 +332,18 @@ final class LibraryStore {
 
     func thumbnail(_ item: CaptureItem) -> NSImage? {
         _ = thumbnailRevision
-        if let cached = thumbnailCache[item.id] { return cached }
+        if let cached = thumbnailCache.object(forKey: item.id as NSUUID) { return cached }
         guard let data = db?.thumbnail(item.id) ?? db?.image(item.id), let image = NSImage(data: data) else { return nil }
-        thumbnailCache[item.id] = image
+        let pixels = image.representations.first.map { $0.pixelsWide * $0.pixelsHigh } ?? 0
+        thumbnailCache.setObject(image, forKey: item.id as NSUUID, cost: pixels * 4)
         return image
+    }
+
+    /// Lets go of every picture kept for the library; they're read again when next shown.
+    func dropPictures() {
+        thumbnailCache.removeAllObjects()
+        subjectMasks = [:]
+        PatchFill.dropCache()
     }
 
     /// The full-size picture, sized in points so it shows at its on-screen size.
@@ -347,6 +361,8 @@ final class LibraryStore {
     func subjectMask(_ id: UUID, image: CGImage) -> CGImage? {
         if let mask = subjectMasks[id] { return mask }
         let mask = Recognizer.subjectMask(for: image)
+        // One is a full-size picture: a few are plenty.
+        if subjectMasks.count >= 4 { subjectMasks = [:] }
         subjectMasks[id] = mask
         return mask
     }

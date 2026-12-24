@@ -119,6 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             AgentSocket.listen { AgentRouter.handle($0) }
             // HabitLens publishing in a test copy, only when asked (HABITLENS_DEBUG_PUBLISH=1).
             if ProcessInfo.processInfo.environment["HABITLENS_DEBUG_PUBLISH"] == "1" { startHabitLens() }
+            DebugMemory.start()
             return
         }
         startHabitLens()

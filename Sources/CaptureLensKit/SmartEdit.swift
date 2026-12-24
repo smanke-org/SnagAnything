@@ -155,6 +155,9 @@ public enum PatchFill {
     // picture last drawn.
     private static let cache = Cache()
 
+    /// Lets go of the kept patches and the picture they were made for.
+    public static func dropCache() { cache.clear() }
+
     private final class Cache: @unchecked Sendable {
         private let lock = NSLock()
         private var base: CGImage?
@@ -163,6 +166,13 @@ public enum PatchFill {
         struct Key: Hashable {
             let x, y, width, height: Int
             init(_ r: CGRect) { (x, y, width, height) = (Int(r.minX), Int(r.minY), Int(r.width), Int(r.height)) }
+        }
+
+        func clear() {
+            lock.lock()
+            defer { lock.unlock() }
+            base = nil
+            patches = [:]
         }
 
         func get(_ base: CGImage, _ rect: Key) -> CGImage? {
