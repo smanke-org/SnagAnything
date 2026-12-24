@@ -50,6 +50,7 @@ final class LibraryWindow: NSObject, NSWindowDelegate {
             LibraryLayout.prepareSidebar()
             LibraryLayout.applyIfNew(to: state, window: window)
         }
+        AppPresence.willShowWindow()
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
         if opening { LibraryLayout.placeSidebar(in: window) }
