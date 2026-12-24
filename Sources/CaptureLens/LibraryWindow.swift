@@ -12,13 +12,16 @@ final class LibraryWindow: NSObject, NSWindowDelegate {
 
     let state = LibraryState()
     private(set) var window: NSWindow?
-    private var escapeMonitor: Any?
     private var releasing: Task<Void, Never>?
 
     var isKey: Bool { window?.isKeyWindow == true }
 
     func show(select id: UUID? = nil) {
         releasing?.cancel()
+        if state.unloaded {
+            state.unloaded = false
+            window?.contentView?.layoutSubtreeIfNeeded()
+        }
         if window == nil {
             let hosting = NSHostingController(rootView: LibraryView(state: state))
             hosting.sizingOptions = []
@@ -55,7 +58,7 @@ final class LibraryWindow: NSObject, NSWindowDelegate {
     /// Esc leaves a full-width picture once nothing else wants it: the dial closes first, a
     /// selected mark is let go and a tool goes back to Select, and typing keeps it.
     private func watchEscape() {
-        escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, event.keyCode == 53, let window = self.window, event.window === window,
                   self.state.picturesFirst, DialPresenter.shared.request == nil,
                   !(window.firstResponder is NSText), !(window.firstResponder is NSTextField) else { return event }
@@ -81,7 +84,7 @@ final class LibraryWindow: NSObject, NSWindowDelegate {
         releaseSoon()
     }
 
-    /// The app runs all day but the library is open for minutes, so its views and pictures go
+    /// The app runs all day but the library is open for minutes, so what's in it goes
     /// once it has been out of sight for a moment (a quick reopen finds it as it was). What was
     /// selected and filtered lives in `state` and stays.
     private func releaseSoon() {
@@ -93,29 +96,25 @@ final class LibraryWindow: NSObject, NSWindowDelegate {
                 guard !Task.isCancelled, let self, let window = self.window,
                       !window.isVisible, !window.isMiniaturized else { return }
             } while self?.window?.attachedSheet != nil
-            self?.release()
+            // Not from inside the task: should AppKit raise an exception as the views go, macOS
+            // carries on after it, and a task cut short that way crashes the app a little later.
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.release() } }
         }
     }
 
+    /// The window itself stays, empty: taking its toolbar and sidebar apart is where AppKit can
+    /// raise an exception (as 1.4.2 did), and what's inside is where the memory is.
     private func release() {
-        guard let window else { return }
-        if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
-        escapeMonitor = nil
+        // Opened again just now, it stays as it is.
+        guard let window, !window.isVisible, !window.isMiniaturized else { return }
         window.makeFirstResponder(nil)
-        window.delegate = nil
-        // The next window takes the saved frame over.
-        window.setFrameAutosaveName("")
-        window.toolbar = nil
-        window.contentViewController = nil
-        window.close()
-        self.window = nil
+        state.unloaded = true
+        // Out of sight, a window isn't laid out by itself.
+        window.contentView?.layoutSubtreeIfNeeded()
         state.dropResults()
         LibraryStore.shared.dropPictures()
         // Views let go over the next moments; then the freed memory goes back to the system.
-        Task {
-            try? await Task.sleep(for: .seconds(1))
-            malloc_zone_pressure_relief(nil, 0)
-        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { malloc_zone_pressure_relief(nil, 0) }
     }
 }
 
@@ -130,6 +129,8 @@ final class LibraryState {
         case site(String)
     }
 
+    /// The window is closed and its contents let go, until it's opened again.
+    var unloaded = false
     var section: Section = .all
     var filter = LibraryFilter()
     var sort: LibrarySort = LibrarySort(rawValue: AppDefaults.store.string(forKey: "library.sort") ?? "") ?? .newest {
@@ -424,9 +425,12 @@ struct LibraryView: View {
             LockedView()
         } else {
             NavigationSplitView(columnVisibility: $columns) {
-                LibrarySidebar(state: state)
+                Group {
+                    if state.unloaded { Color.clear } else { LibrarySidebar(state: state) }
+                }
                     .navigationSplitViewColumnWidth(min: LibrarySidebar.railWidth, ideal: 210, max: 300)
             } detail: {
+                if state.unloaded { Color.clear } else {
                 // The room the window gives, not what the columns ask for, sets how wide the line can go.
                 GeometryReader { room in
                 let first = state.picturesFirst
@@ -468,12 +472,15 @@ struct LibraryView: View {
                 }
                 // The tool dial floats over the grid and the picture.
                 .overlay { DialOverlay() }
+                }
             }
             .background(SidebarStaysOpen())
             // The details get a full-height column of their own at the right edge, with the
             // button that shows and hides them over it.
             .inspector(isPresented: $state.showInfo) {
-                InfoInspector(state: state)
+                Group {
+                    if state.unloaded { Color.clear } else { InfoInspector(state: state) }
+                }
                     .inspectorColumnWidth(min: 240, ideal: LibraryLayout.infoWidth, max: 420)
                     .toolbar {
                         ToolbarSpacer(.flexible)

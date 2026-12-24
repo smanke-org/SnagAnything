@@ -14,6 +14,8 @@ enum DebugMemory {
         guard let path = ProcessInfo.processInfo.environment["CAPTURELENS_DEBUG_MEMORY"] else { return }
         if ProcessInfo.processInfo.environment["CAPTURELENS_DEBUG_MEMORY_CHECK"] == "1" {
             Task { await check(report: path) }
+        } else if ProcessInfo.processInfo.environment["CAPTURELENS_DEBUG_MEMORY_CHECK"] == "close" {
+            Task { await closeCheck(report: path) }
         } else {
             Task { await run(report: path) }
         }
@@ -79,6 +81,36 @@ enum DebugMemory {
         exit(0)
     }
 
+    /// Opens the library, waits for it to be closed from outside (its close button), and then
+    /// sees that it was let go without macOS raising an exception on the way.
+    private static func closeCheck(report path: String) async {
+        var lines: [String] = []
+        func note(_ what: String) {
+            lines.append(what)
+            try? lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
+        }
+        let store = LibraryStore.shared
+        while store.items.count < 40, let image = picture(store.items.count) {
+            _ = store.add(image: image, kind: .region, scale: 2, source: .init(appName: "Check"), cursor: nil, analyze: false)
+        }
+        let library = LibraryWindow.shared
+        for round in 1...2 {
+            library.show()
+            weak var window = library.window
+            try? await Task.sleep(for: .seconds(4))
+            // Something else (an accessibility client, say) can still hold the toolbar's items as
+            // the contents go; 1.4.2 raised an exception around then, and crashed a little later.
+            let held = library.window?.toolbar?.items ?? []
+            defer { withExtendedLifetime(held) {} }
+            note("holding \(held.count) toolbar items")
+            note("open \(round), sidebar \(LibraryLayout.sidebarWidth)")
+            while window?.isVisible == true { try? await Task.sleep(for: .milliseconds(200)) }
+            try? await Task.sleep(for: .seconds(13))
+            note("\(library.state.unloaded && DebugShots.find(library.window?.contentView) == nil ? "ok  " : "FAIL") closed \(round), contents let go")
+        }
+        exit(0)
+    }
+
     private static func check(report path: String) async {
         var lines: [String] = []
         func note(_ what: String, _ ok: Bool) {
@@ -116,11 +148,11 @@ enum DebugMemory {
         library.show()
         note("a quick reopen finds the same window", first != nil && library.window === first)
         await rest(12)
-        note("an open window is never released", library.window === first && library.window?.isVisible == true)
+        note("an open window is never released", !library.state.unloaded && library.window?.isVisible == true)
 
         library.stepAside()
         await rest(13)
-        note("hidden for a capture, it is released", library.window == nil && first == nil)
+        note("hidden for a capture, it is released", library.state.unloaded && DebugShots.find(library.window?.contentView) == nil)
         library.show()
         await rest(2)
         note("reopened with the same frame", library.window?.frame == frame)
@@ -134,7 +166,7 @@ enum DebugMemory {
         library.window?.close()
         await rest(13)
         note("the pop-out keeps its picture after the library goes",
-             library.window == nil && DebugShots.find(EditorWindow.shared.debugWindow?.contentView)?.baseImage != nil)
+             library.state.unloaded && DebugShots.find(EditorWindow.shared.debugWindow?.contentView)?.baseImage != nil)
         EditorWindow.shared.close()
         await rest(1)
         note("closing the pop-out works without the library", !EditorWindow.shared.isOpen)
