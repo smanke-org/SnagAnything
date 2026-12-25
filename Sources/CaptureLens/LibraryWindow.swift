@@ -441,11 +441,15 @@ struct LibraryView: View {
                     // same one: moving it elsewhere in the layout would make a new picture view,
                     // which loads its capture into the markup editor afresh.
                     if !first {
-                        // The title and count are the window's; the thumbnail size is in View.
+                        // The title and count are the window's.
                         VStack(spacing: 0) {
                             FilterBar(state: state)
                             Divider()
                             CaptureGrid(state: state)
+                            if !store.items.isEmpty {
+                                Divider()
+                                ThumbnailSizeBar(state: state)
+                            }
                         }
                         .frame(minWidth: Self.paneMinimum(room.size.width))
                     }
@@ -690,6 +694,7 @@ struct LibraryToolbar: ToolbarContent {
             }
         }
         ToolbarItemGroup(placement: .primaryAction) {
+            SelectionActions.PictureButton(state: state)
             SelectionActions.FullWidthToggle(state: state)
             SelectionActions.MarkupToggle(state: state)
             SelectionActions.FavoriteButton(state: state)
@@ -848,6 +853,20 @@ enum SelectionActions {
             .disabled(!usable)
             .help(editor.showResult ? "Show the markup tools, to annotate and adjust the picture (⇧⌘A)"
                                     : "Hide the markup tools and see the finished picture, as it's copied and saved (⇧⌘A)")
+        }
+    }
+
+    /// Hides the picture and its markup tools, so the captures get the room, and brings them back.
+    struct PictureButton: View {
+        let state: LibraryState
+
+        var body: some View {
+            let hidden = state.pictureHidden
+            Button { state.setPictureHidden(!hidden) } label: {
+                Label(hidden ? "Show Picture" : "Hide Picture", systemImage: "rectangle.righthalf.inset.filled")
+            }
+            .help(hidden ? "Show the picture and its markup tools beside the captures (⌥⌘2)"
+                         : "Hide the picture and its markup tools, for more room for the captures (⌥⌘2)")
         }
     }
 
@@ -1618,6 +1637,34 @@ struct CaptureGrid: View {
         guard let url = Flattener.temporaryFile(item) else { return NSItemProvider() }
         ActivityStore.shared.record(ActivityKey.drags)
         return NSItemProvider(contentsOf: url) ?? NSItemProvider()
+    }
+}
+
+/// Along the bottom of the captures: how big the thumbnails are, as in the Finder.
+struct ThumbnailSizeBar: View {
+    @Bindable var state: LibraryState
+
+    var body: some View {
+        HStack(spacing: Space.sm) {
+            Button { state.stepThumbnails(bigger: false) } label: { Image(systemName: "photo").imageScale(.small) }
+                .help("Smaller thumbnails (⌘−)")
+                .accessibilityLabel("Smaller thumbnails")
+                .disabled(state.thumbnailSize <= LibraryState.thumbnailRange.lowerBound)
+            Slider(value: $state.thumbnailSize, in: LibraryState.thumbnailRange) { Text("Thumbnail size") }
+                .labelsHidden()
+                .controlSize(.small)
+                .frame(width: 120)
+                .help("Thumbnail size")
+            Button { state.stepThumbnails(bigger: true) } label: { Image(systemName: "photo").imageScale(.large) }
+                .help("Bigger thumbnails (⌘+)")
+                .accessibilityLabel("Bigger thumbnails")
+                .disabled(state.thumbnailSize >= LibraryState.thumbnailRange.upperBound)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.horizontal, Space.md)
+        .padding(.vertical, Space.sm)
     }
 }
 
