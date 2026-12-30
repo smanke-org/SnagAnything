@@ -596,6 +596,11 @@ final class AnnotationLayerView: NSView, NSTextViewDelegate, NSMenuItemValidatio
 
     // MARK: Mouse
 
+    /// Over a mark or with a drawing tool picked, Live Text's menu doesn't get the click.
+    override func menu(for event: NSEvent) -> NSMenu? {
+        PictureMenu.menu(for: editor.itemID) { [weak self] in self?.endTextEditing() }
+    }
+
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         if textView != nil { endTextEditing() }

@@ -120,6 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             // HabitLens publishing in a test copy, only when asked (HABITLENS_DEBUG_PUBLISH=1).
             if ProcessInfo.processInfo.environment["HABITLENS_DEBUG_PUBLISH"] == "1" { startHabitLens() }
             DebugMemory.start()
+            DebugPictureMenu.start()
             return
         }
         startHabitLens()

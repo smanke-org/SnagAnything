@@ -27,9 +27,16 @@ final class Activity {
 /// Putting captures on the clipboard.
 @MainActor
 enum Clipboard {
+    #if DEBUG
+    /// A test puts its own here, so it leaves the clipboard alone.
+    static var board = NSPasteboard.general
+    #else
+    private static var board: NSPasteboard { .general }
+    #endif
+
     /// The picture as PNG and TIFF, for apps that only take one of them.
     static func copy(png: Data) {
-        let pasteboard = NSPasteboard.general
+        let pasteboard = board
         pasteboard.clearContents()
         let item = NSPasteboardItem()
         item.setData(png, forType: .png)

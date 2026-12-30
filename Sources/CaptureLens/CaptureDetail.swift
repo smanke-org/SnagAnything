@@ -230,6 +230,7 @@ struct ResultCanvas: NSViewRepresentable {
             guard item != shown else { return }
             let first = shown?.id != item.id
             shown = item
+            imageView.itemID = item.id
             guard let image = Flattener.image(item) else { return }
             let pointsPerPixel = 1 / max(item.scale * item.edits.outputScale, 0.01)
             let size = CGSize(width: CGFloat(image.width) * pointsPerPixel, height: CGFloat(image.height) * pointsPerPixel)
@@ -265,6 +266,10 @@ struct ResultCanvas: NSViewRepresentable {
 
 /// An image view that draws a checkerboard behind see-through parts.
 final class CheckerImageView: NSImageView {
+    var itemID: UUID?
+
+    override func menu(for event: NSEvent) -> NSMenu? { PictureMenu.menu(for: itemID) }
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         imageScaling = .scaleAxesIndependently
@@ -385,7 +390,7 @@ struct CaptureCanvas: NSViewRepresentable {
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) { coordinator.letGo() }
 
     @MainActor
-    final class Coordinator {
+    final class Coordinator: ImageAnalysisOverlayViewDelegate {
         var lastFit = 0
         private weak var scroll: NSScrollView?
         private let canvas = FlippedView()
@@ -406,6 +411,7 @@ struct CaptureCanvas: NSViewRepresentable {
             Surfaces.shadow(imageView.layer)
             canvas.addSubview(imageView)
             overlay.trackingImageView = imageView
+            overlay.delegate = self
             overlay.preferredInteractionTypes = .automatic
             overlay.autoresizingMask = [.width, .height]
             imageView.addSubview(overlay)
@@ -437,6 +443,12 @@ struct CaptureCanvas: NSViewRepresentable {
                       !Task.isCancelled, self.itemID == item.id else { return }
                 self.overlay.analysis = analysis
             }
+        }
+
+        /// Live Text's menu copies and shares the original; these copy the picture with its marks.
+        func overlayView(_ overlayView: ImageAnalysisOverlayView, updatedMenuFor menu: NSMenu, for event: NSEvent,
+                         at point: CGPoint) -> NSMenu {
+            PictureMenu.adapt(menu, for: itemID) { [weak annotationLayer] in annotationLayer?.endTextEditing() }
         }
 
         /// The picture left the screen. macOS never frees a Live Text overlay once made, so it
