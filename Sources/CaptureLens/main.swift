@@ -18,11 +18,22 @@ MainActor.assumeIsolated {
     app.run()
 }
 
-/// Quits SnagAnything without asking: for quitting itself (installing an update, ending a test).
+/// The ways to quit all of SnagAnything. A plain ⌘Q only closes its windows while any are open
+/// (see `applicationShouldTerminate`).
 @MainActor
 enum QuitConfirmation {
     private(set) static var confirmed = false
+    /// True while quitting was asked for by a menu item that means the whole app.
+    private(set) static var wholeApp = false
 
+    /// Quits everything, capture included, after the usual question.
+    static func quitWholeApp() {
+        wholeApp = true
+        defer { wholeApp = false }
+        NSApp.terminate(nil)
+    }
+
+    /// Without asking: for quitting itself (installing an update, ending a test).
     static func quitNow() {
         confirmed = true
         NSApp.terminate(nil)
@@ -40,12 +51,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         VideoStore.shared.clearPlayback()
     }
 
-    /// Quitting asks first, while "Ask before quitting" is on in Settings › General. Not when
-    /// the Mac is logging out, restarting or shutting down (macOS gives the quit a reason
-    /// then), and not when SnagAnything quits itself to install an update.
+    /// With a window open, ⌘Q and the Dock's Quit close SnagAnything's windows and leave
+    /// capture running: people quitting the library don't mean the capture shortcuts too.
+    ///
+    /// Otherwise quitting asks first, while "Ask before quitting" is on in Settings › General.
+    /// Neither happens when the Mac is logging out, restarting or shutting down (macOS gives the
+    /// quit a reason then), or when SnagAnything quits itself to install an update.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        let systemQuit = NSAppleEventManager.shared().currentAppleEvent?
-            .attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason)) != nil
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        let systemQuit = event?.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason)) != nil
+        // A script or another app that quits SnagAnything means all of it.
+        let sender = event?.attributeDescriptor(forKeyword: AEKeyword(keySenderPIDAttr))?.int32Value
+        let byPerson = event?.eventID != AEEventID(kAEQuitApplication)
+            || sender.flatMap { NSRunningApplication(processIdentifier: $0) }?.bundleIdentifier == "com.apple.dock"
+        if byPerson, !systemQuit, !QuitConfirmation.confirmed, !QuitConfirmation.wholeApp, AppPresence.closeWindows() {
+            return .terminateCancel
+        }
         guard Preferences.shared.confirmQuit, !QuitConfirmation.confirmed, !systemQuit else { return .terminateNow }
 
         // A menu bar app needs to be a regular one for the alert to come to the front; the
@@ -96,6 +117,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         mainMenu.items.first?.submenu?.insertItem(item("Check for Updates…", #selector(checkForUpdates)), at: 1)
         mainMenu.items.first?.submenu?.insertItem(item("Our other apps…", #selector(showOtherApps)), at: 2)
         #endif
+        // Quit closes the windows while any are open, so the whole app has its own item: the only
+        // way to quit it when the menu bar icon is off.
+        mainMenu.items.first?.submenu?.addItem(item("Quit \(AppInfo.name) Completely", #selector(quit)))
         // In Apple's order, ahead of the Window menu: File, Edit, View, then Capture.
         for (index, menu) in [fileMenu(), editMenu(), viewMenu(), captureMenu()].enumerated() {
             mainMenu.insertItem(menu, at: 1 + index)
@@ -692,7 +716,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc func showHelp() { HelpWindow.shared.show() }
     @objc func checkForUpdates() { UpdateController.checkForUpdates() }
     @objc func installUpdateNow() { AutoUpdater.shared.installNow() }
-    @objc func quit() { NSApp.terminate(nil) }
+    @objc func quit() { QuitConfirmation.quitWholeApp() }
 
     /// The developer's site, which lists every app.
     @objc func showOtherApps() {

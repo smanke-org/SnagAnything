@@ -88,7 +88,7 @@ enum Help {
             .tip("SnagAnything was called CaptureLens before version 1.1.0. Your library, settings, shortcuts and permissions came along with it."),
             .tip("The screen freezes while you pick, so a menu, tooltip or video frame stays put while you select it."),
             .tip("While ToolHUD is running, SnagAnything's menu moves into ToolHUD's menu bar menu as a submenu, and the icon here steps aside until ToolHUD quits. To keep the icon, turn off \"Put in ToolHUD's menu while ToolHUD is running\" in Settings."),
-            .tip("Quitting asks first, since capture shortcuts stop while SnagAnything is closed. Turn off \"Ask before quitting\" in Settings › General, or tick \"Don't ask again\" when it asks."),
+            .tip("With a window open, ⌘Q closes SnagAnything's windows and capture keeps running. To quit everything, choose Quit in the menu bar menu, or \"Quit SnagAnything Completely\" in the SnagAnything menu. That asks first, since capture shortcuts stop while SnagAnything is closed. Turn off \"Ask before quitting\" in Settings › General, or tick \"Don't ask again\" when it asks."),
         ]),
 
         HelpTopic(id: "capture", title: "Capturing", symbol: "camera.viewfinder", blocks: [

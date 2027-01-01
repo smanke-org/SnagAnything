@@ -715,7 +715,7 @@ struct GeneralSettings: View {
                     Text(error).font(.callout).foregroundStyle(.red)
                 }
                 Toggle("Ask before quitting", isOn: $prefs.confirmQuit)
-                    .help("Quitting SnagAnything asks first, so a stray ⌘Q doesn't stop the capture shortcuts.")
+                    .help("Quitting all of SnagAnything asks first, since that stops the capture shortcuts. With a window open, ⌘Q only closes the windows.")
             }
             Section {
                 Toggle("Sync with your other Macs", isOn: $sync.isEnabled)

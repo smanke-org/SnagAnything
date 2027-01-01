@@ -414,7 +414,7 @@ final class Preferences {
     var clickShows = ClickShows.beside { didSet { save(clickShows.rawValue, "clickShows") } }
 
     // MARK: General
-    /// Quitting asks first, so a stray ⌘Q doesn't stop the capture shortcuts.
+    /// Quitting the whole app asks first, since that stops the capture shortcuts.
     var confirmQuit = true { didSet { save(confirmQuit, "confirmQuit") } }
 
     // MARK: Capture bar

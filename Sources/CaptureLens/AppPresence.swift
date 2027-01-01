@@ -127,6 +127,16 @@ enum AppPresence {
         center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { if hasOpenWindow { willShowWindow() } }
         }
+        center.addObserver(forName: NSApplication.willHideNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { hidWindows = hasOpenWindow }
+        }
+        center.addObserver(forName: NSApplication.didUnhideNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                guard closeOnceShown else { return }
+                closeOnceShown = false
+                _ = closeWindows()
+            }
+        }
         // Losing the keyboard covers windows that are ordered out rather than closed.
         for name in [NSWindow.willCloseNotification, NSWindow.didResignKeyNotification, NSApplication.didUnhideNotification] {
             center.addObserver(forName: name, object: nil, queue: .main) { _ in
@@ -150,9 +160,33 @@ enum AppPresence {
 
     /// A real window is open, or minimized; dialogs and floating panels don't count.
     private static var hasOpenWindow: Bool {
-        NSApp.windows.contains {
-            $0.styleMask.contains(.titled) && !($0 is NSPanel) && ($0.isVisible || $0.isMiniaturized)
+        NSApp.windows.contains(where: isOpenWindow)
+    }
+
+    private static func isOpenWindow(_ window: NSWindow) -> Bool {
+        window.styleMask.contains(.titled) && !(window is NSPanel) && (window.isVisible || window.isMiniaturized)
+    }
+
+    /// The app was hidden (⌘H) with a window open.
+    private static var hidWindows = false
+    /// Quit while hidden: the windows close as soon as they're back.
+    private static var closeOnceShown = false
+
+    /// Closes every open window, as their close buttons do, and says whether there were any.
+    /// Panels (the capture bar, a recording's controls) stay.
+    static func closeWindows() -> Bool {
+        guard NSApp.modalWindow == nil else { return false }
+        // A hidden app's windows can't be closed until they're back, a moment after it's shown.
+        if NSApp.isHidden, hidWindows {
+            closeOnceShown = true
+            NSApp.unhideWithoutActivation()
+            return true
         }
+        guard hasOpenWindow else { return false }
+        // First, since closing it brings the library back up.
+        EditorWindow.shared.close()
+        for window in NSApp.windows where isOpenWindow(window) && window.attachedSheet == nil { window.close() }
+        return true
     }
 
     /// The Dock icon's right-click menu: one item that opens the settings window.
